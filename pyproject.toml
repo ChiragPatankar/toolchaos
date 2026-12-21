@@ -9,6 +9,7 @@ description = "Chaos testing for LLM agents: inject tool failures and measure ho
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Chirag Patankar" }]
 requires-python = ">=3.11"
 keywords = ["llm", "agents", "chaos-engineering", "testing", "resilience", "anthropic"]
 classifiers = [
@@ -25,6 +26,10 @@ dependencies = ["anthropic>=2.23,<3", "pyyaml>=6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
+
+[project.urls]
+Repository = "https://github.com/ChiragPatankar/toolchaos"
+Issues = "https://github.com/ChiragPatankar/toolchaos/issues"
 
 [project.scripts]
 toolchaos = "toolchaos.cli:main"
