@@ -21,9 +21,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
-# Runtime dependencies are added in the milestone that first uses them
-# (anthropic for the agent loop, pyyaml for scenario files).
-dependencies = []
+dependencies = ["anthropic>=2.23,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]

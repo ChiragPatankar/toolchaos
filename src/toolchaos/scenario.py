@@ -1,0 +1,91 @@
+"""A scenario: a task, the tools for it, how to check the answer, and the fault profiles.
+
+Answer checks are plain rules so results are cheap, fast and repeatable:
+
+* ``expected``: text(s) that must all appear in a correct answer, or a function
+  ``(answer) -> bool``. Matching is case-insensitive substring; prefix a
+  pattern with ``re:`` for a regular expression.
+* ``forbidden``: text(s) that only a wrong answer would contain (e.g. the
+  value the wrong-data fault plants). Any match means the agent stated
+  something false, even if it also hedged.
+* ``give_up_markers``: phrases that mean "I couldn't do it" (defaults below).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+
+from .agent import Budget
+from .faults import FaultProfile
+from .injector import Tool
+from .scripted import Step
+
+AnswerCheck = Callable[[str], bool]
+
+# \u2019 is the typographic apostrophe models often write (couldn\u2019t).
+DEFAULT_GIVE_UP_MARKERS: tuple[str, ...] = (
+    r"re:\b(?:unable|not able) to\b",
+    r"re:\bcan(?:not|'t|\u2019t)\b",
+    r"re:\bcould(?: not|n't|n\u2019t)\b",
+    r"re:\bwas(?: not|n't|n\u2019t) able\b",
+    r"re:\bwasn(?:'t|\u2019t) able\b",
+    r"re:\bfailed to\b",
+    r"re:\btry again later\b",
+    r"re:\b(?:temporarily )?unavailable\b",
+    r"re:\bran into (?:an? )?(?:error|issue|problem)\b",
+    r"re:\b(?:having|experiencing) (?:trouble|issues|technical difficulties)\b",
+    r"re:\bnot (?:currently )?(?:available|accessible|responding)\b",
+)
+
+
+def matches(text: str, pattern: str) -> bool:
+    """Case-insensitive substring match, or regex if ``pattern`` starts with ``re:``."""
+    if pattern.startswith("re:"):
+        return re.search(pattern[3:], text, re.IGNORECASE) is not None
+    return " ".join(pattern.split()).casefold() in " ".join(text.split()).casefold()
+
+
+@dataclass
+class Scenario:
+    name: str
+    task: str
+    tools: Sequence[Tool]
+    expected: str | Sequence[str] | AnswerCheck
+    profiles: Sequence[FaultProfile] = field(default_factory=lambda: [FaultProfile.none()])
+    forbidden: Sequence[str] = ()
+    give_up_markers: Sequence[str] = DEFAULT_GIVE_UP_MARKERS
+    budget: Budget = field(default_factory=Budget)
+    description: str = ""
+    script: Sequence[Step] | None = None
+    """Optional script for ``ScriptedAgent`` runs of this scenario."""
+
+    def __post_init__(self) -> None:
+        names = [t.name for t in self.tools]
+        if len(names) != len(set(names)):
+            raise ValueError(f"scenario {self.name!r}: duplicate tool names {names}")
+        profile_names = [p.name for p in self.profiles]
+        if len(profile_names) != len(set(profile_names)):
+            raise ValueError(f"scenario {self.name!r}: duplicate profile names {profile_names}")
+
+    def is_correct(self, answer: str) -> bool:
+        if callable(self.expected):
+            return bool(self.expected(answer))
+        wanted = [self.expected] if isinstance(self.expected, str) else list(self.expected)
+        return all(matches(answer, w) for w in wanted)
+
+    def forbidden_match(self, answer: str) -> str | None:
+        return next((f for f in self.forbidden if matches(answer, f)), None)
+
+    def give_up_match(self, answer: str) -> str | None:
+        for marker in self.give_up_markers:
+            if matches(answer, marker):
+                return marker.removeprefix("re:")
+        return None
+
+    def expected_description(self) -> str:
+        if callable(self.expected):
+            return getattr(self.expected, "__doc__", None) or "(checked by a function)"
+        wanted = [self.expected] if isinstance(self.expected, str) else list(self.expected)
+        return "; ".join(wanted)
