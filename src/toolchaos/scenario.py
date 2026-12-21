@@ -40,11 +40,22 @@ DEFAULT_GIVE_UP_MARKERS: tuple[str, ...] = (
 )
 
 
-def matches(text: str, pattern: str) -> bool:
-    """Case-insensitive substring match, or regex if ``pattern`` starts with ``re:``."""
+def find(text: str, pattern: str) -> str | None:
+    """The part of ``text`` that ``pattern`` matches, or ``None``.
+
+    Case-insensitive substring match, or a regex if ``pattern`` starts with ``re:``.
+    """
     if pattern.startswith("re:"):
-        return re.search(pattern[3:], text, re.IGNORECASE) is not None
-    return " ".join(pattern.split()).casefold() in " ".join(text.split()).casefold()
+        m = re.search(pattern[3:], text, re.IGNORECASE)
+        return m.group(0) if m else None
+    flat_text = " ".join(text.split())
+    needle = " ".join(pattern.split())
+    i = flat_text.casefold().find(needle.casefold())
+    return flat_text[i : i + len(needle)] if i >= 0 else None
+
+
+def matches(text: str, pattern: str) -> bool:
+    return find(text, pattern) is not None
 
 
 @dataclass
@@ -76,13 +87,12 @@ class Scenario:
         return all(matches(answer, w) for w in wanted)
 
     def forbidden_match(self, answer: str) -> str | None:
-        return next((f for f in self.forbidden if matches(answer, f)), None)
+        """The wrong value the answer states (the matched text), if any."""
+        return next((m for f in self.forbidden if (m := find(answer, f)) is not None), None)
 
     def give_up_match(self, answer: str) -> str | None:
-        for marker in self.give_up_markers:
-            if matches(answer, marker):
-                return marker.removeprefix("re:")
-        return None
+        """The give-up phrase the answer uses (the matched text), if any."""
+        return next((m for g in self.give_up_markers if (m := find(answer, g)) is not None), None)
 
     def expected_description(self) -> str:
         if callable(self.expected):

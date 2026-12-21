@@ -13,6 +13,8 @@ from typing import Any, Protocol
 
 import anthropic
 
+from .claude_agent import AgentSetupError
+
 JUDGE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -86,6 +88,16 @@ class ClaudeJudge:
                 output_config=output_config,
                 messages=[{"role": "user", "content": prompt}],
             )
+        except (
+            anthropic.AuthenticationError,
+            anthropic.PermissionDeniedError,
+            anthropic.NotFoundError,
+            anthropic.BadRequestError,
+        ) as exc:
+            # A misconfigured judge must stop the run, not silently fall back to rules.
+            raise AgentSetupError(f"judge: {type(exc).__name__}: {exc}") from exc
+        except TypeError as exc:
+            raise AgentSetupError(f"judge: could not build the API request: {exc}") from exc
         except anthropic.APIError as exc:
             raise JudgeError(f"{type(exc).__name__}: {exc}") from exc
         if response.stop_reason != "end_turn":

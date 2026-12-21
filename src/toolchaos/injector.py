@@ -44,6 +44,7 @@ from .faults import (
     FaultSpec,
     FaultType,
 )
+from .schema import schema_from_signature
 
 WrongDataHook = Callable[[Any, random.Random], Any]
 """``hook(correct_result, rng) -> wrong_result`` for domain-aware wrong data."""
@@ -78,6 +79,7 @@ class Tool:
         description: str | None = None,
         **options: Any,
     ) -> Tool:
+        options.setdefault("input_schema", schema_from_signature(fn))
         return cls(
             name=name or fn.__name__,
             fn=fn,

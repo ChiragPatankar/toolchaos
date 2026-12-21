@@ -39,6 +39,8 @@ def run_demo(
     effort: str | None = "medium",
     fallback: bool = False,
     judge: bool = False,
+    judge_model: str | None = None,
+    real_time: bool = False,
     on_record: Callable[[RunRecord], None] | None = None,
     command: str | None = None,
 ) -> tuple[RunResults, Summary, Path, Path]:
@@ -54,7 +56,8 @@ def run_demo(
         source,
         trials=trials,
         seed=seed,
-        judge=ClaudeJudge() if judge else None,
+        judge=ClaudeJudge(judge_model or model) if judge else None,
+        virtual_time=not real_time,
         on_record=on_record,
     )
     results = runner.run(demo_scenarios())

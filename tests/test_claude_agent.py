@@ -230,6 +230,14 @@ def test_auth_errors_become_setup_errors() -> None:
         agent.run("task", tools, ctx)
 
 
+def test_missing_credentials_become_setup_errors() -> None:
+    # What anthropic 2.x raises at request time when no credentials are configured.
+    err = TypeError('"Could not resolve authentication method. Expected one of api_key, ..."')
+    agent, _, tools, ctx, _ = setup([err])
+    with pytest.raises(AgentSetupError, match="could not build the API request"):
+        agent.run("task", tools, ctx)
+
+
 def test_fallback_opt_in_uses_beta_endpoint() -> None:
     agent, client, tools, ctx, _ = setup([msg([text("ok")], "end_turn")], fallback=True)
     client.beta.messages.responses = [msg([text("ok")], "end_turn")]
@@ -277,6 +285,12 @@ def test_claude_judge_requests_structured_output_and_parses_it() -> None:
     req = client.messages.calls[0]
     assert req["output_config"]["format"]["type"] == "json_schema"
     assert req["output_config"]["effort"] == "low"
+
+
+def test_claude_judge_without_credentials_stops_the_run() -> None:
+    judge = ClaudeJudge(client=FakeClient([TypeError("Could not resolve authentication method")]))
+    with pytest.raises(AgentSetupError, match="judge"):
+        judge(task="t", answer="a", expected="e")
 
 
 @pytest.mark.parametrize(

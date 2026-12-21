@@ -1,0 +1,21 @@
+tools:
+  - inventory_tools:check_stock
+
+profiles:
+  - name: first-call-fails
+    faults:
+      - {type: error, rate: 1.0, max_injections: 1}
+  - name: slow
+    faults:
+      - {type: latency, rate: 1.0, delay_s: [2, 6]}
+  - name: wrong-count
+    faults:
+      - {type: wrong_data, rate: 1.0, mode: perturb}
+
+scenarios:
+  - name: stock-check
+    task: How many units of SKU-42 are in stock?
+    expected: ['re:\b12\b']
+    script:   # used by --agent scripted; ignored by --agent claude
+      - {call: check_stock, args: {sku: SKU-42}, save_as: stock, retries: 2, require: [in_stock]}
+      - {answer: "SKU-42: {stock[in_stock]} units in stock at {stock[warehouse]}."}

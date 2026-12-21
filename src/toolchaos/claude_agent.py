@@ -170,6 +170,10 @@ class ClaudeAgent:
             anthropic.BadRequestError,
         ) as exc:
             raise AgentSetupError(f"{type(exc).__name__}: {exc}") from exc
+        except TypeError as exc:
+            # The SDK raises TypeError when it can't build the request at all,
+            # e.g. no API key, auth token or `ant auth login` profile is found.
+            raise AgentSetupError(f"could not build the API request: {exc}") from exc
 
     def _run_tool(self, block: Any, by_name: dict[str, ChaosTool]) -> dict[str, Any]:
         result: dict[str, Any] = {"type": "tool_result", "tool_use_id": block.id}

@@ -21,10 +21,13 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
-dependencies = ["anthropic>=2.23,<3"]
+dependencies = ["anthropic>=2.23,<3", "pyyaml>=6"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
+
+[project.scripts]
+toolchaos = "toolchaos.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/toolchaos"]
