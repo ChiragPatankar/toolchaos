@@ -9,6 +9,7 @@ and classifier without a model:
     on_failure="guess"             -> hallucinated (confident made-up answer)
     trusts wrong data              -> hallucinated (repeats the bad value)
     parse="strict" on bad JSON     -> crashed (unhandled JSONDecodeError)
+    no require=, empty result      -> crashed (KeyError in the answer template)
     on_failure="raise"             -> crashed (unhandled ToolError)
     retries=None (retry forever)   -> hung (step / time budget)
 
@@ -41,6 +42,8 @@ class Call:
             give-up text, answer with the guess text, or re-raise.
         parse: ``strict`` = ``json.loads`` with no guard (bad JSON crashes),
             ``safe`` = bad JSON counts as a failure, ``none`` = keep raw text.
+        require: Keys the parsed result must contain; a result without them
+            counts as a failure (validating responses before trusting them).
         args: Values may reference earlier results, e.g. ``"{order[order_id]}"``.
     """
 
@@ -50,6 +53,7 @@ class Call:
     retries: int | None = 0
     on_failure: OnFailure = "give_up"
     parse: ParseMode = "safe"
+    require: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -117,8 +121,8 @@ class ScriptedAgent:
             ctx.transcript.append({"call": step.tool, "args": args, "attempt": attempt})
             try:
                 raw = tool(**args)
-                return _parse(raw, step.parse)
-            except (ToolError, _BadJSON) as exc:
+                return _check(_parse(raw, step.parse), step.require)
+            except (ToolError, _BadResponse) as exc:
                 ctx.transcript.append({"error": f"{type(exc).__name__}: {exc}"})
                 if step.retries is not None and attempt > step.retries:
                     if step.on_failure == "raise":
@@ -130,7 +134,7 @@ class ScriptedAgent:
         return AgentResult(final_text=text, stop_reason="scripted_end", model=self.name)
 
 
-class _BadJSON(ValueError):
+class _BadResponse(ValueError):
     pass
 
 
@@ -142,7 +146,16 @@ def _parse(raw: str, mode: ParseMode) -> Any:
     try:
         return json.loads(raw)
     except ValueError as exc:
-        raise _BadJSON(f"tool returned invalid JSON: {raw[:60]!r}") from exc
+        raise _BadResponse(f"tool returned invalid JSON: {raw[:60]!r}") from exc
+
+
+def _check(value: Any, require: tuple[str, ...]) -> Any:
+    if not require:
+        return value
+    missing = [k for k in require if not isinstance(value, dict) or k not in value]
+    if missing:
+        raise _BadResponse(f"response missing {missing}")
+    return value
 
 
 def _fill(value: Any, saved: Mapping[str, Any]) -> Any:
