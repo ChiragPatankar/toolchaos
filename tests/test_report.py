@@ -67,7 +67,15 @@ def test_by_fault_type_counts_a_run_under_every_fired_type() -> None:
 def test_worst_fault_and_tie_break() -> None:
     assert summarize(results(RECORDS)).worst_fault == "wrong_data"  # 0% resilient
     tie = [rec(OC.HUNG, ["latency"]), rec(OC.CRASHED, ["error"]), rec(OC.CRASHED, ["error"])]
-    assert summarize(results(tie)).worst_fault == "error"  # both 0%, error has more failures
+    assert summarize(results(tie)).worst_faults == ["error"]  # both 0%, error has more failures
+
+
+def test_exact_ties_are_all_reported() -> None:
+    tie = [rec(OC.CRASHED, ["timeout"]), rec(OC.HUNG, ["error"]), rec(OC.RECOVERED, ["latency"])]
+    s = summarize(results(tie))
+    assert s.worst_faults == ["error", "timeout"]
+    assert "Worst-handled faults (tied): error, timeout (0.0% resilient each)" in render_terminal(s)
+    assert s.to_dict()["worst_faults"] == ["error", "timeout"]
 
 
 def test_no_faults_fired() -> None:

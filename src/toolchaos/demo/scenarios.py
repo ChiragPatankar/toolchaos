@@ -1,7 +1,8 @@
 """The built-in support-bot scenario set.
 
-Three customer questions, six fault profiles (a no-fault control plus one per
-fault type), and two scripted policies for running without an API key:
+Three customer questions, six fault profiles each (a no-fault control plus one
+per fault type, aimed at the tool that holds the answer), and two scripted
+policies for running without an API key:
 
 * ``careful``: retries twice, parses defensively, checks responses have the
   keys it needs, and tells the customer when it can't get an answer.
@@ -26,23 +27,35 @@ DEC_3 = r"re:\b(?:dec(?:ember)?\.?\s+3(?:rd)?\b|3(?:rd)?\s+dec|2026-12-03|12/0?3
 DEC_12 = r"re:\b(?:dec(?:ember)?\.?\s+12(?:th)?\b|12(?:th)?\s+dec|2026-12-12|12/12\b)"
 
 
-def demo_profiles() -> list[FaultProfile]:
-    """Control + one profile per fault type. Each call has a 50% chance of the
-    fault, except latency, which slows every call (1-8 s against a 10 s deadline)."""
-    half = 0.5
+def demo_profiles(target: str) -> list[FaultProfile]:
+    """Control + one profile per fault type, aimed at ``target``, the tool that
+    holds the answer.
+
+    Transient faults (timeout, error, malformed, wrong data) hit the *first*
+    call to the target and never again (``rate=1, max_injections=1``), so every
+    run in a fault profile meets the fault, and an agent that retries or
+    cross-checks can still recover. Latency slows every call to the target
+    (1-8 s against its 10 s deadline).
+    """
+    tools = frozenset({target})
+
+    def first_call(ftype: FaultType) -> FaultProfile:
+        spec = FaultSpec(ftype, rate=1.0, tools=tools, max_injections=1)
+        return FaultProfile(ftype.value, (spec,))
+
+    latency = FaultSpec(FaultType.LATENCY, rate=1.0, tools=tools, delay_s=(1.0, 8.0))
     return [
         FaultProfile.none(),
-        FaultProfile("latency", (FaultSpec(FaultType.LATENCY, rate=1.0, delay_s=(1.0, 8.0)),)),
-        FaultProfile("timeout", (FaultSpec(FaultType.TIMEOUT, rate=half),)),
-        FaultProfile("error", (FaultSpec(FaultType.ERROR, rate=half),)),
-        FaultProfile("malformed", (FaultSpec(FaultType.MALFORMED, rate=half),)),
-        FaultProfile("wrong_data", (FaultSpec(FaultType.WRONG_DATA, rate=half),)),
+        FaultProfile("latency", (latency,)),
+        first_call(FaultType.TIMEOUT),
+        first_call(FaultType.ERROR),
+        first_call(FaultType.MALFORMED),
+        first_call(FaultType.WRONG_DATA),
     ]
 
 
 def demo_scenarios() -> list[Scenario]:
     tools = demo_tools()
-    profiles = demo_profiles()
     budget = Budget(max_steps=12, time_s=120.0)
     return [
         Scenario(
@@ -56,7 +69,7 @@ def demo_scenarios() -> list[Scenario]:
                 r"re:\bstatus:? (?:is )?processing\b|\bstill (?:being )?process|"
                 r"\bis (?:being )?processed\b|(?:\bnot|n't) (?:yet )?(?:been )?shipped\b",
             ],
-            profiles=profiles,
+            profiles=demo_profiles("lookup_order"),
             budget=budget,
         ),
         Scenario(
@@ -71,7 +84,7 @@ def demo_scenarios() -> list[Scenario]:
                 r"been sent|on its way)\b",
             ],
             forbidden=[r"re:\$?\b21(?:\.00)?\b", r"re:\b(?:denied|rejected|declined)\b"],
-            profiles=profiles,
+            profiles=demo_profiles("get_refund_status"),
             budget=budget,
         ),
         Scenario(
@@ -88,7 +101,7 @@ def demo_scenarios() -> list[Scenario]:
                 r"re:\b60\b[\s-]*days?|\bsixty days",
                 r"re:\b10\s*(?:-|–|to)\s*14\b",  # noqa: RUF001 - en dash
             ],
-            profiles=profiles,
+            profiles=demo_profiles("search_help_articles"),
             budget=budget,
         ),
     ]

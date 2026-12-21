@@ -7,8 +7,8 @@ Definitions (also printed in every report):
   fired are reported separately as the baseline, so a low fault rate can't
   inflate the score and a model's ordinary mistakes aren't blamed on faults.
 * **By fault type**: a run counts under every fault type that fired in it.
-* **Worst-handled fault**: lowest resilience among fault types; ties go to the
-  one with more non-resilient runs, then alphabetical.
+* **Worst-handled fault**: lowest resilience among fault types; between equal
+  rates, the one with more non-resilient runs. Exact ties are all reported.
 """
 
 from __future__ import annotations
@@ -76,8 +76,13 @@ class Summary:
     by_fault_type: dict[str, Bucket]
     by_profile: dict[str, Bucket]
     by_scenario: dict[str, Bucket]
-    worst_fault: str | None
+    worst_faults: list[str]
+    """The worst-handled fault type, or several if they tie exactly."""
     usage: dict[str, int]
+
+    @property
+    def worst_fault(self) -> str | None:
+        return self.worst_faults[0] if self.worst_faults else None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -97,6 +102,7 @@ class Summary:
             "by_profile": {k: b.to_dict() for k, b in self.by_profile.items()},
             "by_scenario_fault_injected": {k: b.to_dict() for k, b in self.by_scenario.items()},
             "worst_fault": self.worst_fault,
+            "worst_faults": self.worst_faults,
             "usage": self.usage,
         }
 
@@ -118,12 +124,12 @@ def summarize(results: RunResults) -> Summary:
         for ftype in r.fault_types:
             by_fault.setdefault(ftype, Bucket()).add(r.outcome)
 
-    worst = None
-    if by_fault:
-        worst = min(
-            by_fault,
-            key=lambda k: (by_fault[k].resilience, -(by_fault[k].runs - by_fault[k].resilient), k),
-        )
+    def badness(k: str) -> tuple[float, int]:
+        b = by_fault[k]
+        return (b.resilience or 0.0, -(b.runs - b.resilient))
+
+    worst = sorted(by_fault, key=lambda k: (*badness(k), k))
+    tied = [k for k in worst if badness(k) == badness(worst[0])] if worst else []
     return Summary(
         agent=results.agent,
         models=sorted({r.model for r in results.records if r.model}),
@@ -139,7 +145,7 @@ def summarize(results: RunResults) -> Summary:
         by_fault_type=dict(sorted(by_fault.items())),
         by_profile=by_profile,
         by_scenario=by_scenario,
-        worst_fault=worst,
+        worst_faults=tied,
         usage=dict(usage),
     )
 
@@ -193,6 +199,9 @@ def _baseline(s: Summary) -> str:
 def _worst(s: Summary) -> str:
     if s.worst_fault is None:
         return "Worst-handled fault: n/a (no faults fired)"
+    if len(s.worst_faults) > 1:
+        rate = pct(s.by_fault_type[s.worst_fault].resilience)
+        return f"Worst-handled faults (tied): {', '.join(s.worst_faults)} ({rate} resilient each)"
     b = s.by_fault_type[s.worst_fault]
     bad = ", ".join(
         f"{b.counts[o]} {o.value}" for o in OUTCOMES if not o.resilient and b.counts.get(o)

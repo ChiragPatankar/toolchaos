@@ -127,6 +127,27 @@ def test_scripted_policies_answer_correctly_without_faults(tmp_path: Path) -> No
         assert control and all(r.outcome is Outcome.RECOVERED for r in control), policy
 
 
+KEY_TOOL = {
+    "order-status": "lookup_order",
+    "refund-status": "get_refund_status",
+    "return-policy": "search_help_articles",
+}
+
+
+@pytest.mark.parametrize("policy", ["careful", "naive"])
+def test_every_fault_run_hits_the_first_call_to_the_key_tool(policy: str, tmp_path: Path) -> None:
+    results, *_ = run_demo(policy, trials=5, out_dir=tmp_path)
+    for r in results.records:
+        if r.profile == "none":
+            assert r.faults == []
+        elif r.profile == "latency":
+            assert r.faults and {f["tool"] for f in r.faults} == {KEY_TOOL[r.scenario]}
+        else:
+            [fault] = r.faults
+            assert (fault["tool"], fault["call_index"]) == (KEY_TOOL[r.scenario], 0)
+            assert fault["fault_type"] == r.profile
+
+
 def test_demo_is_reproducible(tmp_path: Path) -> None:
     _, a, *_ = run_demo("careful", trials=3, seed=11, out_dir=tmp_path / "a")
     _, b, *_ = run_demo("careful", trials=3, seed=11, out_dir=tmp_path / "b")
