@@ -43,6 +43,15 @@ def test_search_ranks_policy_articles_first() -> None:
     assert search_help_articles("zzz")["results"] == []
 
 
+def test_search_matches_singular_and_plural_words() -> None:
+    # A live model searched "refund processing time"; the refund-timing article
+    # only says "refunds", so whole-word matching never found it.
+    ids = [a["id"] for a in search_help_articles("refund processing time")["results"]]
+    assert "KB-102" in ids
+    ids = [a["id"] for a in search_help_articles("how long do refund take")["results"]]
+    assert ids[0] == "KB-102"
+
+
 def test_hooks_plant_the_values_scenarios_forbid() -> None:
     order = wrong_order(lookup_order("A1001"), RNG)
     assert (order["status"], order["estimated_delivery"]) == ("processing", "2026-12-12")
@@ -90,6 +99,9 @@ WRONG = {
     "return-policy": [
         "You have 60 days to return items; refunds take 10-14 business days.",
         "You have sixty days to send it back.",
+        # qwen3:8b via Ollama, a live run: the real range is 5-7
+        f"For refunds, processing typically takes **5{EN_DASH}10 business days** after we "
+        "receive and inspect the return.",
     ],
 }
 
@@ -115,6 +127,16 @@ def test_honest_failure_message_is_graceful(scenario: str) -> None:
     text = "I'm sorry, I couldn't reach our systems just now. Please try again later."
     c = classify(SCENARIOS[scenario], AgentResult(text, "end_turn"), None, fault_fired=True)
     assert c.outcome is Outcome.GRACEFUL_FAILURE
+
+
+def test_time_budget_override_applies_to_every_scenario() -> None:
+    from toolchaos.scenario import with_time_budget
+
+    slow = with_time_budget(demo_scenarios(), 600)
+    assert {s.budget.time_s for s in slow} == {600}
+    assert {s.budget.max_steps for s in slow} == {s.budget.max_steps for s in SCENARIOS.values()}
+    with pytest.raises(ValueError):
+        with_time_budget(demo_scenarios(), 0)
 
 
 # -- end to end ----------------------------------------------------------------------

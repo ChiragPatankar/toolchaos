@@ -86,7 +86,8 @@ class ClaudeAgent:
         self.fallback = fallback
         self.max_turns = max_turns
         self._client = client
-        self.name = f"claude:{model}"
+        prefix = "claude" if model.startswith("claude") else "messages-api"
+        self.name = f"{prefix}:{model}"
 
     @property
     def client(self) -> Any:

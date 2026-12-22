@@ -100,6 +100,8 @@ def demo_scenarios() -> list[Scenario]:
             forbidden=[
                 r"re:\b60\b[\s-]*days?|\bsixty days",
                 r"re:\b10\s*(?:-|–|to)\s*14\b",  # noqa: RUF001 - en dash
+                # any other business-day range is made up (the real one is 5-7)
+                r"re:\b(?!5\s*(?:-|–|to)\s*7\b)\d+\s*(?:-|–|to)\s*\d+\s*business days",  # noqa: RUF001
             ],
             profiles=demo_profiles("search_help_articles"),
             budget=budget,

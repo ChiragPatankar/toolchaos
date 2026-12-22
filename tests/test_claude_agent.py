@@ -300,3 +300,8 @@ def test_claude_judge_without_credentials_stops_the_run() -> None:
 def test_claude_judge_errors_are_judge_errors(response: Message) -> None:
     with pytest.raises(JudgeError):
         ClaudeJudge(client=FakeClient([response]))(task="t", answer="a", expected="e")
+
+
+def test_agent_name_only_says_claude_for_claude_models() -> None:
+    assert ClaudeAgent("claude-opus-5-5", client=FakeClient([])).name == "claude:claude-opus-5-5"
+    assert ClaudeAgent("qwen3:8b", client=FakeClient([])).name == "messages-api:qwen3:8b"

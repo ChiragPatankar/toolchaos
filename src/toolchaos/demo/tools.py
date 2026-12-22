@@ -113,12 +113,20 @@ def get_refund_status(order_id: str) -> dict[str, Any]:
     return {"found": True, **copy.deepcopy(refund)}
 
 
+def _words(text: str) -> set[str]:
+    """Lowercase words with a plural "s" removed, so "refund" finds "refunds"."""
+    return {
+        w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+        for w in re.findall(r"[a-z]+", text.lower())
+    }
+
+
 def search_help_articles(query: str) -> dict[str, Any]:
     """Search the help center. Returns up to 3 matching articles with a snippet each."""
-    words = set(re.findall(r"[a-z]+", query.lower()))
+    words = _words(query)
     scored = []
     for i, article in enumerate(ARTICLES):
-        text = set(re.findall(r"[a-z]+", (article["title"] + " " + article["snippet"]).lower()))
+        text = _words(article["title"] + " " + article["snippet"])
         score = len(words & text)
         if score:
             scored.append((-score, i, article))

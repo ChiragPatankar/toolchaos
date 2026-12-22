@@ -21,8 +21,8 @@ from .faults import ProfileError
 from .judge import ClaudeJudge
 from .loader import ScenarioFileError, load_scenarios
 from .report import Summary, pct, render_terminal, write_reports
-from .runner import AgentSource, Runner, RunRecord
-from .scenario import Scenario
+from .runner import AgentSource, Runner, RunRecord, hard_timeout_for
+from .scenario import Scenario, with_time_budget
 from .scripted import ScriptedAgent
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "none")
@@ -89,6 +89,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="PCT",
         help="exit 1 if the resilience score is below PCT (0-100)",
+    )
+    common.add_argument(
+        "--time-budget",
+        type=_positive_float,
+        default=None,
+        metavar="SECONDS",
+        help="time budget per run, including the model's own response time "
+        "(default: the scenario's, 120 for the demo); raise it for slow local models",
     )
     common.add_argument("-q", "--quiet", action="store_true", help="no progress output")
 
@@ -159,6 +167,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
             judge=args.judge,
             judge_model=args.judge_model,
             real_time=args.real_time,
+            time_budget=args.time_budget,
             on_record=progress,
             command=args.command_line,
         )
@@ -173,6 +182,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     scenarios = load_scenarios(args.scenarios)
+    if args.time_budget is not None:
+        scenarios = with_time_budget(scenarios, args.time_budget)
     agent: AgentSource
     if args.agent == "scripted":
         missing = [s.name for s in scenarios if not s.script]
@@ -188,6 +199,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         seed=args.seed,
         judge=ClaudeJudge(args.judge_model or args.model) if args.judge else None,
         virtual_time=not args.real_time,
+        hard_timeout_s=hard_timeout_for(args.time_budget),
         on_record=progress,
     )
     results = runner.run(scenarios)
@@ -259,6 +271,13 @@ def _positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _positive_float(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
     return value
 
 

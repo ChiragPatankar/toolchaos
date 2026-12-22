@@ -53,6 +53,14 @@ def test_run_yaml_with_scripted_agent(tmp_path: Path, capsys: pytest.CaptureFixt
     assert "toolchaos run" in md  # reproduce command recorded
 
 
+def test_time_budget_option(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["--agent", "scripted", "--trials", "1", "--out", str(tmp_path), "-q"]
+    assert main(["run", str(EXAMPLE), *args, "--time-budget", "600"]) == 0
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["run", str(EXAMPLE), *args, "--time-budget", "0"])
+
+
 def test_run_scripted_without_scripts_is_an_input_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

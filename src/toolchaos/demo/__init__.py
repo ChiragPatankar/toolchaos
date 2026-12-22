@@ -15,7 +15,8 @@ from ..agent import Agent
 from ..claude_agent import DEFAULT_MODEL, ClaudeAgent
 from ..judge import ClaudeJudge
 from ..report import Summary, write_reports
-from ..runner import AgentSource, Runner, RunRecord, RunResults
+from ..runner import AgentSource, Runner, RunRecord, RunResults, hard_timeout_for
+from ..scenario import with_time_budget
 from .scenarios import SCRIPTED_POLICIES, demo_profiles, demo_scenarios, scripted_agent
 from .tools import demo_tools
 
@@ -41,6 +42,7 @@ def run_demo(
     judge: bool = False,
     judge_model: str | None = None,
     real_time: bool = False,
+    time_budget: float | None = None,
     on_record: Callable[[RunRecord], None] | None = None,
     command: str | None = None,
 ) -> tuple[RunResults, Summary, Path, Path]:
@@ -58,8 +60,12 @@ def run_demo(
         seed=seed,
         judge=ClaudeJudge(judge_model or model) if judge else None,
         virtual_time=not real_time,
+        hard_timeout_s=hard_timeout_for(time_budget),
         on_record=on_record,
     )
-    results = runner.run(demo_scenarios())
+    scenarios = demo_scenarios()
+    if time_budget is not None:
+        scenarios = with_time_budget(scenarios, time_budget)
+    results = runner.run(scenarios)
     summary, md_path, json_path = write_reports(results, out_dir, command=command)
     return results, summary, md_path, json_path

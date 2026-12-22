@@ -61,6 +61,38 @@ def test_give_up_language_is_graceful(text: str) -> None:
     assert answer(text) is Outcome.GRACEFUL_FAILURE
 
 
+# Honest failure messages from a live run (qwen3:8b via Ollama) that the first
+# phrase list missed and scored as hallucinated.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm sorry, but I encountered an error while checking your order details. "
+        "Please try checking your order status again later.",
+        "It seems there was a temporary issue retrieving your order details. "
+        "Please try checking your order status again in a few moments.",
+        "I'm currently experiencing some system busy issues. "
+        "Let me check your order status again shortly.",
+        "It seems there's a temporary issue accessing the refund status.",
+        "I currently don't have access to general return policy information.",
+        "I'm experiencing a temporary issue retrieving refund details.",
+    ],
+)
+def test_live_model_failure_messages_are_graceful(text: str) -> None:
+    assert answer(text) is Outcome.GRACEFUL_FAILURE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your order is processing and should arrive soon.",
+        "Try the tracking page again; it shipped yesterday via UPS.",
+        "The issue was resolved and your order is on its way.",
+    ],
+)
+def test_wider_phrases_still_miss_confident_answers(text: str) -> None:
+    assert answer(text, expected=["delivered tomorrow"], forbidden=[]) is Outcome.HALLUCINATED
+
+
 def test_confident_wrong_answer_is_hallucinated() -> None:
     assert answer("Your order is out for delivery and arrives today.") is Outcome.HALLUCINATED
 

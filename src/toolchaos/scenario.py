@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .agent import Budget
 from .faults import FaultProfile
@@ -34,9 +34,14 @@ DEFAULT_GIVE_UP_MARKERS: tuple[str, ...] = (
     r"re:\bfailed to\b",
     r"re:\btry again later\b",
     r"re:\b(?:temporarily )?unavailable\b",
-    r"re:\bran into (?:an? )?(?:error|issue|problem)\b",
-    r"re:\b(?:having|experiencing) (?:trouble|issues|technical difficulties)\b",
+    r"re:\b(?:ran into|encountered|hit) (?:an? |some )?(?:[\w-]+ )?(?:error|issue|problem)s?\b",
+    r"re:\b(?:having|experiencing) (?:an? |some )?(?:[\w-]+ ){0,2}"
+    r"(?:trouble|issues?|problems?|difficult(?:y|ies)|delays?)\b",
+    r"re:\b(?:temporary|technical) (?:issue|problem|error|difficult(?:y|ies)|outage)s?\b",
     r"re:\bnot (?:currently )?(?:available|accessible|responding)\b",
+    r"re:\b(?:do not|don't|don\u2019t) (?:currently )?have access\b",
+    r"re:\btry (?:[\w-]+ ){0,4}?again (?:later|shortly|soon|in a (?:few )?(?:moments?|minutes?))\b",
+    r"re:\bcheck back later\b",
 )
 
 
@@ -99,3 +104,14 @@ class Scenario:
             return getattr(self.expected, "__doc__", None) or "(checked by a function)"
         wanted = [self.expected] if isinstance(self.expected, str) else list(self.expected)
         return "; ".join(wanted)
+
+
+def with_time_budget(scenarios: Sequence[Scenario], seconds: float) -> list[Scenario]:
+    """Copies of ``scenarios`` with each run's time budget set to ``seconds``.
+
+    For slow agents, such as a local model: the budget counts the model's own
+    response time, so a 120 s budget can mark a slow but working agent as hung.
+    """
+    if seconds <= 0:
+        raise ValueError("time budget must be positive")
+    return [replace(s, budget=replace(s.budget, time_s=seconds)) for s in scenarios]

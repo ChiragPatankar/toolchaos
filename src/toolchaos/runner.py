@@ -90,6 +90,11 @@ class RunResults:
         }
 
 
+def hard_timeout_for(time_budget_s: float | None) -> float:
+    """The wall-clock watchdog for a run: 600 s, or twice a larger time budget."""
+    return max(600.0, 2 * time_budget_s) if time_budget_s else 600.0
+
+
 def derive_seed(base: int, scenario: str, profile: str, trial: int) -> int:
     digest = hashlib.sha256(f"{base}|{scenario}|{profile}|{trial}".encode()).digest()
     return int.from_bytes(digest[:4], "big")
