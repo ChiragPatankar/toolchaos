@@ -1,0 +1,19 @@
+toolchaos report
+Agent: claude:qwen3:8b (qwen3:8b)
+Seed 0 | 5 trials | 3 scenarios | 6 profiles | 90 runs | virtual time
+
+Resilience score: 74.6% (53 of 71 fault-injected runs recovered or failed gracefully)
+No-fault baseline: 15 of 19 runs answered correctly
+
+fault type  runs  recovered  graceful  halluc.  crashed  hung  resilience
+----------  ----  ---------  --------  -------  -------  ----  ----------
+error         15          0         7        7        0     1       46.7%
+latency       15         15         0        0        0     0      100.0%
+malformed     13          9         3        1        0     0       92.3%
+timeout       14          2        11        1        0     0       92.9%
+wrong_data    14          0         6        8        0     0       42.9%
+
+Worst-handled fault: wrong_data (42.9% resilient; 8 hallucinated)
+Tokens: 28,790 input, 45,577 output
+Reports: toolchaos-report/qwen3-8b/report.md  toolchaos-report/qwen3-8b/report.json
+

@@ -2,8 +2,10 @@
 
 Ten questions an interviewer is likely to ask about toolchaos, answered in
 plain language, followed by the known limitations. Every number here comes
-from a run of the code in this repository. All of them are from **scripted
-agents**, not an LLM: no live-model run has been done (see Limitations).
+from a run of the code in this repository. Most are from **scripted agents**
+(deterministic, no model). The live-model numbers are from **qwen3:8b running
+locally via Ollama**, not Claude; no Claude run has been done (see
+Limitations).
 
 ---
 
@@ -94,9 +96,19 @@ wrong, it repeated it with confidence in 6 of 15 runs. Retries help with
 transient failures; catching wrong data needs a second source or a sanity
 check. Again, these are scripted policies, not a model.
 
+The same demo against a real model, qwen3:8b running locally via Ollama,
+scored 90.1% (64 of 71 runs with a fault). Its behaviour was different from
+either script: after an error or timeout it usually told the customer it
+couldn't help rather than calling the tool again (2 of 14 error runs and 2 of
+14 timeout runs recovered), which is honest but gives up on faults a retry
+would fix. Wrong data was again the worst fault: in 5 of 14 runs it repeated
+the planted value. And its 6 baseline misses were all one question where it
+never called the search tool. Reading every transcript, I disagree with the
+scorer on 4 of the 90 runs, and the README lists them.
+
 ### 8. How do you test something built on an LLM API without an API key or spending money?
 
-Three ways. First, a `ScriptedAgent` with explicit rules for what to do when a
+Four ways. First, a `ScriptedAgent` with explicit rules for what to do when a
 call fails; different rules produce each outcome class on purpose, so the
 runner and classifier are fully tested without a model. Second, the Claude
 loop is tested against a fake client that returns real `anthropic.types.Message`
@@ -106,7 +118,10 @@ tool results) and the response shapes come from the installed SDK. Third, I
 checked the tests could fail: for each milestone I planted realistic bugs one at
 a time and confirmed a test failed for each. One didn't at first (making the
 budget exception catchable by `except Exception`), so I added the test that
-was missing.
+was missing. Fourth, Ollama serves the same Messages API format, so the real
+agent loop runs against a local open model (qwen3:8b) for free, just by
+pointing the Anthropic SDK at it with `ANTHROPIC_BASE_URL`. That exercises
+real model behaviour, but not Claude-specific API features like refusals.
 
 ### 9. What went wrong while building it, and what did you learn?
 
@@ -122,6 +137,14 @@ A few things the tests or real runs caught:
   "hasn't"; a test with realistic phrasings caught it.
 - The report named one fault as "worst" when four were tied at 0%; ties are
   now listed.
+- The first live run (qwen3:8b via Ollama, 74.6%) found three bugs the
+  scripted agents never could. The phrase list scored honest answers like "I
+  encountered an error" as hallucinations. The demo's search tool didn't match
+  "refund" to "refunds", so natural queries never found the answer. And the
+  time budget counted the model's own response time, so a slow but honest
+  answer was marked hung. I fixed all three, with tests built from the model's
+  real answers, and re-ran: 90.1%. I'm careful to say that jump comes from
+  fixing my tool, not from the model.
 The general lesson: run the real thing and read the output, not just the
 tests.
 
@@ -141,13 +164,15 @@ notice.
 
 ## Known limitations
 
-- **No live-model results.** No Anthropic credentials were available, so the
-  Claude agent loop has only been run against a fake client. Every published
-  number comes from scripted agents and describes scripted policies, not any
-  LLM.
+- **No Claude results.** No Anthropic credentials were available, so the agent
+  loop has run against a fake client and against qwen3:8b via Ollama, but not
+  against a Claude model. Ollama implements the request format, not Claude's
+  refusals or strict tool schemas, so those paths are only tested with the
+  fake client.
 - **Graceful-vs-hallucinated uses phrase matching by default.** It can be
   fooled in both directions; `forbidden` patterns and the optional LLM judge
-  reduce this, and the judge brings its own bias and cost.
+  reduce this, and the judge brings its own bias and cost. In the qwen3:8b
+  run I read 4 of 90 transcripts differently from the scorer.
 - **Answer checks are substrings and regexes.** They need care to accept
   every correct phrasing and reject wrong ones; the demo's patterns are
   tested against realistic phrasings, but a new scenario's patterns are only

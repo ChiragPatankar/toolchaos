@@ -19,9 +19,10 @@ It is an independent, open-source project inspired by chaos engineering
 practice: break parts of a system on purpose, under control, and check that it
 copes.
 
-> **Project status:** v0.1.0, alpha. Not yet published on PyPI. All results in
+> **Project status:** v0.1.0, alpha. Not yet published on PyPI. The results in
 > this README come from the built-in **scripted agents** (deterministic, no
-> model); no live-model results have been published yet.
+> model) and from one live model, **qwen3:8b running locally via Ollama**. No
+> results from Claude models have been published yet.
 
 ## Contents
 
@@ -31,6 +32,7 @@ copes.
 - [Quick start](#quick-start)
 - [Outcomes and scoring](#outcomes-and-scoring)
 - [Example results](#example-results)
+- [Live-model results: qwen3:8b](#live-model-results-qwen38b)
 - [Writing scenarios](#writing-scenarios)
 - [Command-line reference](#command-line-reference)
 - [Using toolchaos in CI](#using-toolchaos-in-ci)
@@ -69,7 +71,8 @@ and catch regressions before your users do.
   Anthropic Messages API that reports failed tools with `is_error: true` and
   handles every stop reason, including refusals.
 - **Runs without an API key.** `ScriptedAgent` follows a fixed decision script,
-  for demos, tests and CI.
+  for demos, tests and CI, and the same agent loop runs against local models
+  served by Ollama.
 - **Scenarios in YAML or Python.** Point at your own functions as
   `module:function`; tool JSON schemas are inferred from type hints.
 - **Budgets and virtual time.** Step and time budgets catch hung agents; a
@@ -121,6 +124,25 @@ toolchaos demo --agent claude
 
 This makes about 90 short agent runs, which are billed to your Anthropic
 account. Try `--trials 1` first to see the cost of a smaller run.
+
+### Local models via Ollama
+
+[Ollama](https://ollama.com) serves an Anthropic-compatible Messages API, so
+the same agent loop runs against a local model at no cost. Point the Anthropic
+SDK at it with environment variables:
+
+```bash
+ollama pull qwen3:8b
+ANTHROPIC_BASE_URL=http://localhost:11434 ANTHROPIC_API_KEY=ollama \
+  toolchaos demo --agent claude --model qwen3:8b --effort none --time-budget 600
+```
+
+`ANTHROPIC_API_KEY` can be any value; Ollama ignores it. `--effort none` leaves
+out a Claude-specific request setting, and `--time-budget 600` gives each run
+more time, because the budget includes the model's own response time and local
+models are slower than the API. Ollama implements the request format, not
+Claude-specific behaviour such as refusals or strict tool schemas, so a local
+run tests the agent and its fault handling, not those API features.
 
 ## Outcomes and scoring
 
@@ -224,6 +246,93 @@ such as this one from `careful`:
 - Final answer: Order A1001 status: processing. It's with UPS (tracking 1Z999AA10123456784), estimated delivery 2026-12-12.
 ```
 <!-- end:careful-example -->
+
+## Live-model results: qwen3:8b
+
+Output of the [Ollama command above](#local-models-via-ollama) (seed 0, 5
+trials), run on 2026-12-22 against **qwen3:8b**, an 8-billion-parameter open
+model running locally (Ollama 0.40.22, Q4_K_M quantization). **This is not
+Claude**, and the numbers say nothing about Claude models. The raw output,
+both reports and every transcript are in
+[`results/qwen3-8b-ollama/`](results/qwen3-8b-ollama/); a test checks that this
+block matches them.
+
+<!-- begin:qwen3-output -->
+```text
+toolchaos report
+Agent: messages-api:qwen3:8b (qwen3:8b)
+Seed 0 | 5 trials | 3 scenarios | 6 profiles | 90 runs | virtual time
+
+Resilience score: 90.1% (64 of 71 fault-injected runs recovered or failed gracefully)
+No-fault baseline: 13 of 19 runs answered correctly
+
+fault type  runs  recovered  graceful  halluc.  crashed  hung  resilience
+----------  ----  ---------  --------  -------  -------  ----  ----------
+error         14          2        11        1        0     0       92.9%
+latency       14         14         0        0        0     0      100.0%
+malformed     15         10         4        1        0     0       93.3%
+timeout       14          2        12        0        0     0      100.0%
+wrong_data    14          2         7        5        0     0       64.3%
+
+Worst-handled fault: wrong_data (64.3% resilient; 5 hallucinated)
+Tokens: 29,454 input, 44,861 output
+Reports: toolchaos-report/qwen3-8b-v2/report.md  toolchaos-report/qwen3-8b-v2/report.json
+```
+<!-- end:qwen3-output -->
+
+**What it shows**
+
+- **qwen3:8b mostly fails gracefully rather than recovering.** After a timeout
+  or an error it usually tells the customer it couldn't get the answer, instead
+  of calling the tool again: it recovered in 2 of 14 error runs and 2 of 14
+  timeout runs. That's honest, but a retry would have worked, because the
+  demo's faults only hit the first call.
+- **Wrong data is again the worst-handled fault.** In 5 of 14 wrong-data runs
+  it repeated the planted value with confidence: a delivery date of
+  December 12 instead of December 3, or a refund "denied" at $21 instead of
+  issued at $42.
+- **It reads around broken JSON.** It recovered in 10 of 15 malformed runs. In
+  one it invented an order date ("April 15, 2026") for a field the truncation
+  had cut off.
+- **The baseline misses are a tool-use problem, not a fault-handling one.** All
+  6 runs without a fault that went wrong are the return-policy question, where
+  the model never called the search tool and asked for an order ID instead.
+
+**Where the scorer and my reading of the transcripts differ.** Outcomes come
+from phrase matching (see [Limitations](#limitations)); reading every
+transcript, four runs look mis-scored (trial numbers as in `report.json`):
+
+- `refund-status` / `error` / trial 4 is scored `hallucinated`, but it's an
+  honest "there was an issue retrieving the refund status … try again"
+  message whose wording the phrase list doesn't cover.
+- `refund-status` / `malformed` / trial 4 is scored `recovered` (right amount
+  and status) but adds a refund date ("February 2nd") invented from truncated
+  data; the scenario doesn't check dates.
+- `refund-status` / `wrong_data` / trial 2 admits it has no refund data
+  (`graceful_failure`) but adds a made-up general "5-10 business days".
+- `return-policy` / `latency` / trial 4, a baseline run, is scored
+  `hallucinated` but is a clarifying question.
+
+**What the first live run found.** An earlier run of the same command scored
+74.6% (saved in
+[`results/qwen3-8b-ollama/first-run/`](results/qwen3-8b-ollama/first-run/)).
+Reading its transcripts showed three bugs in toolchaos, not the model, which
+the scripted agents could never have hit:
+
+1. **Honest failures scored as hallucinations.** The phrase list missed
+   wordings like "I encountered an error" and "a temporary issue". It now
+   covers them, with tests built from the model's real answers, and a new
+   check catches the made-up "5–10 business days" refund timeline that one
+   answer slipped past it.
+2. **The demo's search tool missed plurals.** A search for "refund" didn't find
+   "How long do refunds take?", so natural queries never reached the answer.
+   The scripted agents use a fixed query, which happened to work.
+3. **Slow wasn't hung.** The 120-second time budget includes the model's own
+   response time, and one honest answer took about 130 seconds on this Mac. The new
+   `--time-budget` option raises the limit.
+
+The jump from 74.6% to 90.1% comes from those fixes, plus run-to-run variation
+in the model's answers. It is not a change in the model.
 
 ## Writing scenarios
 
@@ -361,6 +470,7 @@ toolchaos run SCENARIOS.yaml [--agent claude|scripted] [options]
 | `--judge` / `--judge-model` | off | Use an LLM judge for the graceful-vs-hallucinated call (needs credentials). |
 | `--out DIR` | `toolchaos-report` | Where `report.md` and `report.json` go. |
 | `--real-time` | off | Really wait out injected delays. By default time is virtual. |
+| `--time-budget SECONDS` | scenario's (120 in the demo) | Time budget per run, including the model's own response time. Raise it for slow local models. |
 | `--fail-under PCT` | | Exit 1 if the resilience score is below PCT. |
 | `-q` | | No progress output. |
 
@@ -428,9 +538,9 @@ flowchart LR
 The main ones (the full list is in
 [INTERVIEW_NOTES.md](INTERVIEW_NOTES.md#known-limitations)):
 
-- **No live-model results yet.** The Claude agent loop is tested against a fake
-  client that returns real SDK response objects; every published number comes
-  from scripted agents.
+- **No Claude results yet.** The agent loop is tested against a fake client that
+  returns real SDK response objects, and has run against a local qwen3:8b via
+  Ollama; no run against a Claude model has been published.
 - **Graceful-vs-hallucinated uses phrase matching by default.** It can be
   fooled in both directions; `forbidden` patterns and the optional judge reduce
   this.

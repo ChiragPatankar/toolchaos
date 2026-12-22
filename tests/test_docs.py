@@ -50,6 +50,12 @@ def test_example_files_match_readme(name: str, path: str) -> None:
     assert (ROOT / path).read_text().rstrip("\n") == block(name)
 
 
+def test_qwen3_results_match_recorded_output() -> None:
+    # A live model can't be re-run in CI, so the README must match the saved raw output.
+    recorded = (ROOT / "results" / "qwen3-8b-ollama" / "output.txt").read_text()
+    assert recorded.rstrip("\n") == block("qwen3-output")
+
+
 def test_python_api_example_runs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

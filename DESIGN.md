@@ -154,6 +154,11 @@ runner also runs each agent in a thread with a real wall-clock watchdog.
   a test with an agent that retries on every exception.
 - The watchdog catches an agent that blocks somewhere the budget can't see
   (for example inside a slow API call), and marks the run `hung`.
+- The time budget counts the model's own response time on purpose: to a
+  customer, an agent that takes three minutes is broken whatever the reason.
+  But a local model on a laptop is much slower than the API, so
+  `--time-budget` raises the limit (and the watchdog with it) for those
+  runs.
 
 ## 7. A hand-written agent loop on the Messages API
 
@@ -248,7 +253,11 @@ the reports always label its results as scripted.
   run's reason says which rule fired.
 - *The phrase rule is a heuristic:* "I can't wait for your delivered order!"
   contains "can't". `forbidden` patterns catch most such cases, and the
-  optional judge handles the rest.
+  optional judge handles the rest. The first live run (qwen3:8b) showed the
+  other direction too: honest answers like "I encountered an error" scored as
+  hallucinations because the list was written from imagined phrasings. It was
+  widened from the model's real answers, with tests that the wider phrases
+  still don't excuse a confident answer.
 
 ## 11. The LLM judge is optional and narrow
 
@@ -365,6 +374,10 @@ every dependency is a version conflict waiting to happen. `click` and
   numbers can't drift from the code.
 - **CI** runs lint, type checks, tests and a demo resilience gate on Python
   3.11, 3.12 and 3.13.
+- **A live run against a local model.** The agent loop also ran the full demo
+  against qwen3:8b via Ollama's Messages-API-compatible server. Its raw
+  output is saved in `results/`, and a test keeps the README in step with it,
+  because a live run can't be repeated in CI.
 
 ## 20. The name
 
