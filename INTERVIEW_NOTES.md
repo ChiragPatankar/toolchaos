@@ -106,6 +106,21 @@ the planted value. And its 6 baseline misses were all one question where it
 never called the search tool. Reading every transcript, I disagree with the
 scorer on 4 of the 90 runs, and the README lists them.
 
+Then I used toolchaos the way it's meant to be used: to compare two versions
+of an agent on identical faults. I added one sentence to the system prompt
+("if a tool call fails with a timeout, a server error or a rate-limit error,
+call the same tool once more") and reran the demo, plus a fresh control run.
+The model went from calling a tool again after 1 of 28 failed calls to 25 of
+30, and recovery went from 42% to 78% (the two control runs were 42.0% and
+42.3%, so it isn't noise). But the resilience score barely moved (91.3% vs
+89.0%), because it counts a polite "sorry, I couldn't" the same as a correct
+answer. That's the main lesson: the resilience score tells you whether the
+agent stays safe under faults, and the recovery rate tells you whether it
+still gets the job done, so you need both. The caveat I'd state up front: the
+demo's faults only hit the first call, so one retry always works by design.
+That shows the model follows the instruction, not that retries fix real
+outages that last. It also cost about 32% more input tokens and 26% more time.
+
 ### 8. How do you test something built on an LLM API without an API key or spending money?
 
 Four ways. First, a `ScriptedAgent` with explicit rules for what to do when a
@@ -172,7 +187,8 @@ notice.
 - **Graceful-vs-hallucinated uses phrase matching by default.** It can be
   fooled in both directions; `forbidden` patterns and the optional LLM judge
   reduce this, and the judge brings its own bias and cost. In the qwen3:8b
-  run I read 4 of 90 transcripts differently from the scorer.
+  run I read 4 of 90 transcripts differently from the scorer, and 3 of 180
+  in the prompt experiment.
 - **Answer checks are substrings and regexes.** They need care to accept
   every correct phrasing and reject wrong ones; the demo's patterns are
   tested against realistic phrasings, but a new scenario's patterns are only

@@ -1,0 +1,37 @@
+== control (results/qwen3-8b-prompt-experiment/control/report.json)
+  resilience  63/69 = 91.3%
+  recovery    29/69 = 42.0%
+  failed tool calls followed by another tool call: 1/28
+  mean tool calls per fault-injected run: 1.13
+  tokens: 26,938 input, 43,472 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         14          1         13          0          0          0
+  timeout       14          3         11          0          0          0
+  malformed     15         11          3          1          0          0
+  wrong_data    12          0          7          5          0          0
+  latency       14         14          0          0          0          0
+== retry-once (results/qwen3-8b-prompt-experiment/retry-once/report.json)
+  resilience  65/73 = 89.0%
+  recovery    57/73 = 78.1%
+  failed tool calls followed by another tool call: 25/30
+  mean tool calls per fault-injected run: 1.52
+  tokens: 35,646 input, 49,757 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         15         14          1          0          0          0
+  timeout       15         13          2          0          0          0
+  malformed     15         12          2          1          0          0
+  wrong_data    14          4          3          7          0          0
+  latency       14         14          0          0          0          0
+== earlier-control (results/qwen3-8b-ollama/report.json)
+  resilience  64/71 = 90.1%
+  recovery    30/71 = 42.3%
+  failed tool calls followed by another tool call: 3/28
+  mean tool calls per fault-injected run: 1.21
+  tokens: 29,454 input, 44,861 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         14          2         11          1          0          0
+  timeout       14          2         12          0          0          0
+  malformed     15         10          4          1          0          0
+  wrong_data    14          2          7          5          0          0
+  latency       14         14          0          0          0          0
+Recovery, control vs retry-once: 29/69 vs 57/73, Fisher's exact p = 1.4e-05

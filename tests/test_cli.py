@@ -105,3 +105,76 @@ def test_python_dash_m_and_version() -> None:
         [sys.executable, "-m", "toolchaos", "--version"], capture_output=True, text=True, check=True
     )
     assert proc.stdout.strip() == "toolchaos 0.1.0"
+
+
+class _RecordingClient:
+    """Answers every request with plain text and records the system prompt it was sent."""
+
+    def __init__(self) -> None:
+        self.systems: list[str] = []
+        outer = self
+
+        class messages:
+            @staticmethod
+            def create(**kwargs: Any) -> Any:
+                from anthropic.types import Message
+
+                outer.systems.append(kwargs["system"])
+                return Message.model_validate(
+                    {
+                        "id": "msg_test",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "test-model",
+                        "content": [{"type": "text", "text": "Sorry, I couldn't complete that."}],
+                        "stop_reason": "end_turn",
+                        "stop_sequence": None,
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                )
+
+        self.messages = messages
+
+
+def test_system_file_sets_the_model_agents_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = _RecordingClient()
+    monkeypatch.setattr(ClaudeAgent, "client", property(lambda self: client))
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("  Retry once, then apologise.\n")
+    args = ["--agent", "claude", "--trials", "1", "--out", str(tmp_path / "r"), "-q"]
+    assert main(["demo", *args, "--system-file", str(prompt)]) == 0
+    assert main(["run", str(EXAMPLE), *args, "--system-file", str(prompt)]) == 0
+    capsys.readouterr()
+    assert client.systems and set(client.systems) == {"Retry once, then apologise."}
+
+
+def test_system_file_defaults_to_the_built_in_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from toolchaos.claude_agent import DEFAULT_SYSTEM
+
+    client = _RecordingClient()
+    monkeypatch.setattr(ClaudeAgent, "client", property(lambda self: client))
+    args = ["--agent", "claude", "--trials", "1", "--out", str(tmp_path), "-q"]
+    assert main(["run", str(EXAMPLE), *args]) == 0
+    capsys.readouterr()
+    assert set(client.systems) == {DEFAULT_SYSTEM}
+
+
+def test_system_file_input_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    empty = tmp_path / "empty.txt"
+    empty.write_text(" \n")
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("hello")
+    out = ["--out", str(tmp_path), "-q"]
+    assert main(["demo", "--agent", "claude", *out, "--system-file", str(empty)]) == 2
+    assert "is empty" in capsys.readouterr().err
+    assert main(["demo", *out, "--system-file", str(tmp_path / "missing.txt")]) == 2
+    assert "only applies to --agent claude" in capsys.readouterr().err
+    assert main(["demo", "--agent", "claude", *out, "--system-file", str(tmp_path / "no.txt")]) == 2
+    assert "can't read" in capsys.readouterr().err
+    scripted = ["run", str(EXAMPLE), "--agent", "scripted", *out]
+    assert main([*scripted, "--system-file", str(prompt)]) == 2
+    assert "only applies to --agent claude" in capsys.readouterr().err

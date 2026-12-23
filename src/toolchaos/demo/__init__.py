@@ -43,6 +43,7 @@ def run_demo(
     judge_model: str | None = None,
     real_time: bool = False,
     time_budget: float | None = None,
+    system: str | None = None,
     on_record: Callable[[RunRecord], None] | None = None,
     command: str | None = None,
 ) -> tuple[RunResults, Summary, Path, Path]:
@@ -50,10 +51,17 @@ def run_demo(
     if agent in SCRIPTED_POLICIES:
         source = scripted_agent(agent)
     elif agent == "claude":
-        claude: Agent = ClaudeAgent(model, effort=effort, fallback=fallback)
+        claude: Agent = ClaudeAgent(
+            model,
+            effort=effort,
+            fallback=fallback,
+            system=system,
+        )
         source = claude
     else:
         raise ValueError(f"unknown agent {agent!r}; choose careful, naive or claude")
+    if system is not None and agent != "claude":
+        raise ValueError("system only applies to the claude agent")
     runner = Runner(
         source,
         trials=trials,

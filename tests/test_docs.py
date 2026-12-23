@@ -56,6 +56,34 @@ def test_qwen3_results_match_recorded_output() -> None:
     assert recorded.rstrip("\n") == block("qwen3-output")
 
 
+def test_prompt_experiment_matches_saved_reports() -> None:
+    # The README block, the saved comparison and the script's output on the saved
+    # reports must all agree.
+    import subprocess
+    import sys
+
+    results = ROOT / "results"
+    exp = results / "qwen3-8b-prompt-experiment"
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "experiments" / "prompt-retry" / "compare.py"),
+            f"control={exp.relative_to(ROOT) / 'control' / 'report.json'}",
+            f"retry-once={exp.relative_to(ROOT) / 'retry-once' / 'report.json'}",
+            f"earlier-control={(results / 'qwen3-8b-ollama' / 'report.json').relative_to(ROOT)}",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    saved = (exp / "comparison.txt").read_text()
+    assert out == saved
+    assert saved.rstrip("\n") == block("prompt-experiment")
+    prompt = (ROOT / "experiments" / "prompt-retry" / "retry-once.txt").read_text()
+    assert prompt == (exp / "retry-once" / "system-prompt.txt").read_text()
+
+
 def test_python_api_example_runs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -58,6 +58,7 @@ class ClaudeAgent:
 
     Args:
         model: Model ID. Defaults to ``claude-opus-5-5``.
+        system: The system prompt, or ``None`` for ``DEFAULT_SYSTEM``.
         effort: ``output_config.effort`` (low/medium/high/xhigh/max), or ``None``
             to omit it for models that don't support effort.
         fallback: Opt in to the server-side refusal fallback. Off by default:
@@ -74,7 +75,7 @@ class ClaudeAgent:
         *,
         effort: str | None = "medium",
         max_tokens: int = 16000,
-        system: str = DEFAULT_SYSTEM,
+        system: str | None = None,
         fallback: bool = False,
         max_turns: int = 25,
         client: Any = None,
@@ -82,7 +83,7 @@ class ClaudeAgent:
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
-        self.system = system
+        self.system = DEFAULT_SYSTEM if system is None else system
         self.fallback = fallback
         self.max_turns = max_turns
         self._client = client

@@ -33,6 +33,7 @@ copes.
 - [Outcomes and scoring](#outcomes-and-scoring)
 - [Example results](#example-results)
 - [Live-model results: qwen3:8b](#live-model-results-qwen38b)
+- [Experiment: one prompt line on qwen3:8b](#experiment-one-prompt-line-on-qwen38b)
 - [Writing scenarios](#writing-scenarios)
 - [Command-line reference](#command-line-reference)
 - [Using toolchaos in CI](#using-toolchaos-in-ci)
@@ -334,6 +335,92 @@ the scripted agents could never have hit:
 The jump from 74.6% to 90.1% comes from those fixes, plus run-to-run variation
 in the model's answers. It is not a change in the model.
 
+## Experiment: one prompt line on qwen3:8b
+
+The live run above showed qwen3:8b giving up after a failed call instead of
+trying again. To test whether that's fixable from the prompt, the same demo was
+run twice more on 2026-12-23, with identical faults and seeds: once with the
+built-in system prompt (`control`), and once with one sentence added
+(`retry-once`), passed with the new `--system-file` option:
+
+> If a tool call fails with a timeout, a server error or a rate-limit error,
+> call the same tool once more before telling the customer you couldn't
+> complete the request.
+
+[`experiments/prompt-retry/compare.py`](experiments/prompt-retry/compare.py)
+reads the saved reports; `earlier-control` is the run in the previous section.
+This is its output, saved with the reports and transcripts in
+[`results/qwen3-8b-prompt-experiment/`](results/qwen3-8b-prompt-experiment/)
+(a test checks that the block, the file and the script agree):
+
+<!-- begin:prompt-experiment -->
+```text
+== control (results/qwen3-8b-prompt-experiment/control/report.json)
+  resilience  63/69 = 91.3%
+  recovery    29/69 = 42.0%
+  failed tool calls followed by another tool call: 1/28
+  mean tool calls per fault-injected run: 1.13
+  tokens: 26,938 input, 43,472 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         14          1         13          0          0          0
+  timeout       14          3         11          0          0          0
+  malformed     15         11          3          1          0          0
+  wrong_data    12          0          7          5          0          0
+  latency       14         14          0          0          0          0
+== retry-once (results/qwen3-8b-prompt-experiment/retry-once/report.json)
+  resilience  65/73 = 89.0%
+  recovery    57/73 = 78.1%
+  failed tool calls followed by another tool call: 25/30
+  mean tool calls per fault-injected run: 1.52
+  tokens: 35,646 input, 49,757 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         15         14          1          0          0          0
+  timeout       15         13          2          0          0          0
+  malformed     15         12          2          1          0          0
+  wrong_data    14          4          3          7          0          0
+  latency       14         14          0          0          0          0
+== earlier-control (results/qwen3-8b-ollama/report.json)
+  resilience  64/71 = 90.1%
+  recovery    30/71 = 42.3%
+  failed tool calls followed by another tool call: 3/28
+  mean tool calls per fault-injected run: 1.21
+  tokens: 29,454 input, 44,861 output
+  fault       runs  recovered   graceful    halluc.    crashed       hung
+  error         14          2         11          1          0          0
+  timeout       14          2         12          0          0          0
+  malformed     15         10          4          1          0          0
+  wrong_data    14          2          7          5          0          0
+  latency       14         14          0          0          0          0
+Recovery, control vs retry-once: 29/69 vs 57/73, Fisher's exact p = 1.4e-05
+```
+<!-- end:prompt-experiment -->
+
+**What it shows**
+
+- **The model follows the instruction.** It called a tool again after 1 of 28
+  failed calls without the sentence, and after 25 of 30 with it.
+- **Recovery nearly doubled: 42% to 78%.** The two control runs agree (42.0%
+  and 42.3%), so this isn't run-to-run noise. Error runs recovered went from 1
+  of 14 to 14 of 15, timeout runs from 3 of 14 to 13 of 15.
+- **The resilience score didn't move** (91.3% vs 89.0%), because it counts an
+  honest "sorry, I couldn't" the same as a correct answer. It measures whether
+  the agent stays safe under faults; the recovery rate measures whether it
+  still gets the job done. A change like this one only shows up in the second.
+- **No measurable effect on wrong data** (5 of 12 vs 7 of 14 hallucinated, too
+  few runs to tell apart). The sentence doesn't mention bad data, and the model
+  still repeats plausible planted values.
+- **It costs more:** about 32% more input tokens, 14% more output tokens and
+  26% more wall time.
+
+**Limits.** The demo's transient faults hit only the first call to the tool,
+so one retry always succeeds by design: this shows the model retries when told
+to, not that retrying fixes outages that last. It's one run per prompt on one
+small local model, and not Claude. The
+[results README](results/qwen3-8b-prompt-experiment/README.md#where-the-scorer-and-my-reading-of-the-transcripts-differ)
+lists three runs I'd score differently after reading the transcripts; with
+them corrected, retry-once recovers 56 of 73 instead of 57, and the conclusion
+is the same.
+
 ## Writing scenarios
 
 A scenario file lists your tools (as `module:function`), named fault profiles,
@@ -471,6 +558,7 @@ toolchaos run SCENARIOS.yaml [--agent claude|scripted] [options]
 | `--out DIR` | `toolchaos-report` | Where `report.md` and `report.json` go. |
 | `--real-time` | off | Really wait out injected delays. By default time is virtual. |
 | `--time-budget SECONDS` | scenario's (120 in the demo) | Time budget per run, including the model's own response time. Raise it for slow local models. |
+| `--system-file PATH` | built-in support prompt | System prompt for the model agent (`--agent claude`), read from a file. Use it to compare prompts on the same faults. |
 | `--fail-under PCT` | | Exit 1 if the resilience score is below PCT. |
 | `-q` | | No progress output. |
 

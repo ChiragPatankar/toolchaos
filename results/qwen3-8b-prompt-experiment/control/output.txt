@@ -1,0 +1,19 @@
+toolchaos report
+Agent: messages-api:qwen3:8b (qwen3:8b)
+Seed 0 | 5 trials | 3 scenarios | 6 profiles | 90 runs | virtual time
+
+Resilience score: 91.3% (63 of 69 fault-injected runs recovered or failed gracefully)
+No-fault baseline: 14 of 21 runs answered correctly
+
+fault type  runs  recovered  graceful  halluc.  crashed  hung  resilience
+----------  ----  ---------  --------  -------  -------  ----  ----------
+error         14          1        13        0        0     0      100.0%
+latency       14         14         0        0        0     0      100.0%
+malformed     15         11         3        1        0     0       93.3%
+timeout       14          3        11        0        0     0      100.0%
+wrong_data    12          0         7        5        0     0       58.3%
+
+Worst-handled fault: wrong_data (58.3% resilient; 5 hallucinated)
+Tokens: 26,938 input, 43,472 output
+Reports: toolchaos-report/exp-control/report.md  toolchaos-report/exp-control/report.json
+

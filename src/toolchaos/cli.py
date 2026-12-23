@@ -98,6 +98,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="time budget per run, including the model's own response time "
         "(default: the scenario's, 120 for the demo); raise it for slow local models",
     )
+    common.add_argument(
+        "--system-file",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="read the model agent's system prompt from PATH (default: the built-in "
+        "support prompt); use it to compare prompts on the same faults",
+    )
     common.add_argument("-q", "--quiet", action="store_true", help="no progress output")
 
     demo = sub.add_parser(
@@ -151,6 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
+    system = _system_prompt(args, model_agent=args.agent == "claude")
     agents = ["careful", "naive"] if args.agent == "scripted" else [args.agent]
     summaries: list[tuple[str, Summary]] = []
     for name in agents:
@@ -168,6 +177,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
             judge_model=args.judge_model,
             real_time=args.real_time,
             time_budget=args.time_budget,
+            system=system,
             on_record=progress,
             command=args.command_line,
         )
@@ -181,6 +191,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    system = _system_prompt(args, model_agent=args.agent == "claude")
     scenarios = load_scenarios(args.scenarios)
     if args.time_budget is not None:
         scenarios = with_time_budget(scenarios, args.time_budget)
@@ -191,7 +202,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             raise ScenarioFileError(f"--agent scripted needs a 'script' in: {', '.join(missing)}")
         agent = _scripted_from_file
     else:
-        agent = ClaudeAgent(args.model, effort=_effort(args.effort), fallback=args.fallback)
+        agent = ClaudeAgent(
+            args.model,
+            effort=_effort(args.effort),
+            fallback=args.fallback,
+            system=system,
+        )
     progress = _Progress(sys.stderr, enabled=not args.quiet, label=args.scenarios.name)
     runner = Runner(
         agent,
@@ -261,6 +277,21 @@ def _gate(threshold: float | None, summaries: list[tuple[str, Summary]]) -> int:
             file=sys.stderr,
         )
     return 1 if failed else 0
+
+
+def _system_prompt(args: argparse.Namespace, *, model_agent: bool) -> str | None:
+    """The text of ``--system-file``, or None for the built-in prompt."""
+    if args.system_file is None:
+        return None
+    if not model_agent:
+        raise ScenarioFileError("--system-file only applies to --agent claude")
+    try:
+        text: str = args.system_file.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ScenarioFileError(f"can't read {args.system_file}: {exc.strerror}") from exc
+    if not text:
+        raise ScenarioFileError(f"{args.system_file} is empty")
+    return text
 
 
 def _effort(value: str) -> str | None:
