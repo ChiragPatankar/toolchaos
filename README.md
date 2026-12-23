@@ -38,6 +38,7 @@ copes.
 - [Command-line reference](#command-line-reference)
 - [Using toolchaos in CI](#using-toolchaos-in-ci)
 - [Architecture](#architecture)
+- [How it compares](#how-it-compares)
 - [Limitations](#limitations)
 - [Development](#development)
 - [Further reading](#further-reading)
@@ -620,6 +621,34 @@ flowchart LR
 | `report.py` | Terminal, Markdown and JSON reports. |
 | `loader.py`, `schema.py` | YAML scenario files and schema inference. |
 | `cli.py` | The `toolchaos` command. |
+
+## How it compares
+
+The closest project I know of is
+[agent-chaos](https://github.com/deepankarm/agent-chaos) (Apache-2.0, on
+PyPI). The two tools are built around different questions. agent-chaos asks
+*what breaks?* and can inject far more kinds of failure. toolchaos asks *how
+well does this agent handle a failure, and did a change make it better?* This
+comparison is from agent-chaos v0.1.3's README and source code, read on
+2026-12-23; corrections are welcome.
+
+| | agent-chaos | toolchaos |
+|---|---|---|
+| Where faults are injected | Patches the Anthropic SDK, so an existing agent needs no code changes | Wraps the tool functions you pass in |
+| LLM faults (rate limit, server error, context length), stream cuts and slow chunks | Yes | No |
+| Multi-turn conversations, prompt injection in user input, fuzzing, web UI | Yes | No |
+| Tool error | The tool runs, then its result text is replaced | The tool doesn't run; the model gets an `is_error` result |
+| Tool timeout | Result text says it timed out | A deadline in real or virtual time, counted against the run's budget |
+| Probabilistic faults | Python's global `random`, unseeded | Seeded per call, so the same seed gives the same faults in every run |
+| How a run is judged | Pass/fail assertions (time, LLM calls, tokens, response contains) and DeepEval or pydantic-evals judges | One of five outcomes per run, a resilience score, a no-fault baseline and the worst-handled fault |
+| Catching confident wrong answers | Through assertions or a judge you write | Built in: expected and forbidden patterns plus phrase rules, optional judge |
+
+**Use agent-chaos** to find out what breaks when the model provider or the
+stream misbehaves, or to test an agent you can't change. **Use toolchaos** to
+measure how an agent handles tool failures and to compare versions on
+identical faults, as in the
+[prompt experiment](#experiment-one-prompt-line-on-qwen38b). The biggest gap
+in toolchaos is LLM-level faults, which agent-chaos has and toolchaos doesn't.
 
 ## Limitations
 
